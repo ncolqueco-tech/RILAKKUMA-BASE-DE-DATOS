@@ -1,0 +1,87 @@
+-- 1. Viáticos de alto volumen: particionado por tipo y mes (YYYY-MM), ordenado por fecha
+CREATE TABLE IF NOT EXISTS viaticos_por_tipo_mes (
+    tipo text,
+    anio_mes text,
+    fecha date,
+    id_movimiento int,
+    id_flete int,
+    monto decimal,
+    lugar text,
+    comprobante text,
+    observacion text,
+    PRIMARY KEY ((tipo, anio_mes), fecha, id_movimiento)
+) WITH CLUSTERING ORDER BY (fecha DESC, id_movimiento ASC);
+
+-- 2. Fletes de alto volumen: particionado por estado y mes (YYYY-MM), ordenado por fecha de salida
+CREATE TABLE IF NOT EXISTS fletes_por_estado_mes (
+    estado text,
+    anio_mes text,
+    fecha_salida date,
+    id_flete int,
+    id_cliente int,
+    distancia_km decimal,
+    fecha_llegada date,
+    descripcion_carga text,
+    peso_tn decimal,
+    monto_flete decimal,
+    PRIMARY KEY ((estado, anio_mes), fecha_salida, id_flete)
+) WITH CLUSTERING ORDER BY (fecha_salida DESC, id_flete ASC);
+
+- 3. Guías por departamento de llegada y mes (más claro que ubigeo)
+CREATE TABLE IF NOT EXISTS guias_por_departamento_mes (
+    departamento_llegada text,
+	anio_mes text,
+	fecha_emision date,
+	id_guia int,
+	id_flete int,
+	id_chofer int,
+	id_acoplamiento int,
+	serie text,
+	numero int,
+	provincia_llegada text,
+	distrito_llegada text,
+	direccion_llegada text,
+	motivo_traslado text,
+	estado text,
+	PRIMARY KEY ((departamento_llegada, anio_mes), fecha_emision, id_guia)
+) WITH CLUSTERING ORDER BY (fecha_emision DESC, id_guia ASC);
+-- 4. Flota de tractocamiones filtrada por estado y año (catálogo/flota, volumen moderado)
+CREATE TABLE IF NOT EXISTS flota_tractocamiones_por_estado (
+    estado text,
+    anio smallint,
+    marca text,
+    id_tractocamion int,
+    placa text,
+    modelo text,
+    caracteristicas text,
+    PRIMARY KEY ((estado), anio, marca, id_tractocamion)
+) WITH CLUSTERING ORDER BY (anio DESC, marca ASC, id_tractocamion ASC);
+
+-- 5. Semirremolques por estado y tipo (sin depender de propiedad)
+CREATE TABLE IF NOT EXISTS semirremolques_por_estado_tipo (
+    estado text,
+    tipo text,
+    id_semirremolque int,
+    placa text,
+    marca text,
+    modelo text,
+    proveedor text,
+    PRIMARY KEY ((estado), tipo, id_semirremolque)
+) WITH CLUSTERING ORDER BY (tipo ASC, id_semirremolque ASC);
+
+-- 6. Guías del mes filtradas por motivo de traslado y acoplamiento (tracto + semirremolque)
+CREATE TABLE IF NOT EXISTS guias_por_mes_motivo_acoplamiento (
+    anio_mes text,
+    motivo_traslado text,
+    id_acoplamiento int,
+    id_chofer int,
+    id_guia int,
+    id_flete int,
+    serie text,
+    numero int,
+    placa_tractocamion text,
+    placa_semirremolque text,
+    departamento_llegada text,
+    estado text,
+    PRIMARY KEY ((anio_mes), motivo_traslado, id_acoplamiento, id_chofer, id_guia)
+) WITH CLUSTERING ORDER BY (motivo_traslado ASC, id_acoplamiento ASC, id_chofer ASC, id_guia ASC);
