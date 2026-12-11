@@ -85,8 +85,7 @@ CREATE TABLE IF NOT EXISTS guias_por_mes_motivo_acoplamiento (
     estado text,
     PRIMARY KEY ((anio_mes), motivo_traslado, id_acoplamiento, id_chofer, id_guia)
 ) WITH CLUSTERING ORDER BY (motivo_traslado ASC, id_acoplamiento ASC, id_chofer ASC, id_guia ASC);
-
-============================================================3.6.5.1 Operaciones DML============================================================
+-- OPERACIONES DML
 A. Inserción de datos
 SQL
 -- 1. Registrar un gasto de combustible en el mes para controlar costos operativos
@@ -201,8 +200,7 @@ WHERE estado = 'EN_RUTA'
   AND fecha_salida = '2026-11-12'
   AND id_flete = 5001
 IF EXISTS;
-
-============================================================ 3. Actualizar dirección o motivo de traslado de una guía emitida============================================================
+====== 3. Actualizar dirección o motivo de traslado de una guía emitida=======
 UPDATE guias_por_departamento_mes
 SET direccion_llegada = 'Terminal Portuario Ilo - Muelle Sur',
     motivo_traslado = 'Traslado entre establecimientos de la misma empresa'
@@ -220,7 +218,7 @@ WHERE estado = 'DISPONIBLE'
   AND marca = 'VOLVO'
   AND id_tractocamion = 301
 IF EXISTS;
-============================================================D. Eliminación de datos============================================================
+4. ======DELETE====
 SQL
 -- 1. Limpiar observación y comprobante de un viático registrado de forma preliminar
 DELETE observacion, comprobante
