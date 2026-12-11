@@ -325,11 +325,6 @@ WHERE id_cliente = (SELECT id_cliente FROM cliente WHERE ruc = '20532987410')
   AND estado = 'EN_RUTA'
   AND peso_tn > 20;
 
--- Verificación de los cambios
-SELECT ruc, telefono, correo, direccion FROM cliente WHERE ruc = '20451289631';
-SELECT dni, fecha_venc_licencia, estado FROM chofer WHERE dni = '40771234';
-SELECT placa, estado, caracteristicas FROM tractocamion WHERE placa = 'V8K-912';
-SELECT id_flete, estado, fecha_llegada, monto_flete FROM flete WHERE descripcion_carga = 'Fertilizantes granulados';
 
 -- ====================================================================
 -- 05. DML - D. Eliminación de datos (DELETE con múltiples campos y condicionales)
@@ -360,8 +355,3 @@ WHERE f.estado = 'PROGRAMADO'
   AND NOT EXISTS (SELECT 1 FROM guia_transportista g  WHERE g.id_flete = f.id_flete)
   AND NOT EXISTS (SELECT 1 FROM movimiento_viatico mv WHERE mv.id_flete = f.id_flete);
 
--- Verificación
-SELECT 'movimiento_viatico' AS tabla, COUNT(*) AS registros FROM movimiento_viatico
-UNION ALL SELECT 'semirremolque', COUNT(*) FROM semirremolque
-UNION ALL SELECT 'cliente',       COUNT(*) FROM cliente
-UNION ALL SELECT 'flete',         COUNT(*) FROM flete;
