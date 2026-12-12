@@ -1,4 +1,7 @@
+<<<<<<< HEAD
 
+=======
+>>>>>>> b179dc97ca4b36579cef43b22ba5b6778e00e360
 
 -- 1. UBIGEO (catálogo geográfico)
 CREATE TABLE ubigeo (
@@ -163,8 +166,12 @@ CREATE TABLE movimiento_viatico (
 );
 
 
+<<<<<<< HEAD
 -- ====================================================================
 -- 02. DML - A. Inserción de datos (9 sentencias INSERT con múltiples campos)
+=======
+-- 02. DML - A. Inserción de datos (9 sentencias INSERT con múltiples campos
+>>>>>>> b179dc97ca4b36579cef43b22ba5b6778e00e360
 -- ====================================================================
 
 -- A.1 UBIGEO: distritos del sur del Perú (Arequipa, Moquegua, Tacna)
@@ -257,6 +264,11 @@ INSERT INTO movimiento_viatico (id_flete, tipo, monto, fecha, lugar, comprobante
 -- ====================================================================
 -- 03. DML - B. Consulta de datos (SELECT con COUNT, SUM, AVG, JOIN y GROUP BY)
 -- ====================================================================
+<<<<<<< HEAD
+=======
+-- RILAKKUMA TRANSPORTE - PostgreSQL
+-- 03. DML - B. Consulta de datos (SELECT con COUNT, SUM, AVG, JOIN y GROUP BY)
+>>>>>>> b179dc97ca4b36579cef43b22ba5b6778e00e360
 -- Consulta 1: Cantidad de fletes por cliente
 SELECT
     c.razon_social,
@@ -326,11 +338,6 @@ WHERE id_cliente = (SELECT id_cliente FROM cliente WHERE ruc = '20532987410')
   AND estado = 'EN_RUTA'
   AND peso_tn > 20;
 
--- Verificación de los cambios
-SELECT ruc, telefono, correo, direccion FROM cliente WHERE ruc = '20451289631';
-SELECT dni, fecha_venc_licencia, estado FROM chofer WHERE dni = '40771234';
-SELECT placa, estado, caracteristicas FROM tractocamion WHERE placa = 'V8K-912';
-SELECT id_flete, estado, fecha_llegada, monto_flete FROM flete WHERE descripcion_carga = 'Fertilizantes granulados';
 
 -- ====================================================================
 -- 05. DML - D. Eliminación de datos (DELETE con múltiples campos y condicionales)

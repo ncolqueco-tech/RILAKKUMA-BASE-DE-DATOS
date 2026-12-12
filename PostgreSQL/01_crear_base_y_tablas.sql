@@ -1,6 +1,12 @@
+<<<<<<< HEAD
 
 CREATE DATABASE rilakkuma_transporte;
 
+=======
+-- ====================================================================
+-- RILAKKUMA TRANSPORTE - Implementación en PostgreSQL
+-- ====================================================================
+>>>>>>> b179dc97ca4b36579cef43b22ba5b6778e00e360
 -- 1. UBIGEO (catálogo geográfico)
 CREATE TABLE ubigeo (
     id_ubigeo        CHAR(6)     PRIMARY KEY,
@@ -123,7 +129,6 @@ CREATE TABLE guia_transportista (
 );
 
 -- RN-GUI-06: la fecha de emisión de la guía no puede ser posterior a la
--- fecha de salida del flete. (En Oracle: trigger; en PostgreSQL: función + trigger.)
 CREATE OR REPLACE FUNCTION fn_validar_fecha_guia()
 RETURNS trigger
 LANGUAGE plpgsql

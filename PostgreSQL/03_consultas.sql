@@ -1,5 +1,4 @@
 -- RILAKKUMA TRANSPORTE - PostgreSQL
--- 03. DML - B. Consulta de datos (SELECT con COUNT, SUM, AVG, JOIN y GROUP BY)
 -- Consulta 1: Cantidad de fletes por cliente
 SELECT
     c.razon_social,
