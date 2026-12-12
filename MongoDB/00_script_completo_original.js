@@ -571,44 +571,142 @@ db.acoplamientos.insertMany([
 ]);
 
 // ---- B. CONSULTA DE DATOS ----
+db.acoplamientos.aggregate([
+  { $match: { fecha_fin: null } },
+  {
+    $facet: {
+      tractocamiones_vigentes: [
+        {
+          $lookup: {
+            from: "vehiculos",
+            localField: "tractocamion_id",
+            foreignField: "_id",
+            as: "tracto"
+          }
+        },
+        {
+          $lookup: {
+            from: "vehiculos",
+            localField: "semirremolque_id",
+            foreignField: "_id",
+            as: "semi"
+          }
+        },
+        {
+          $project: {
+            _id: 0,
+            placa_tracto: { $arrayElemAt: ["$tracto.placa", 0] },
+            placa_semi: { $arrayElemAt: ["$semi.placa", 0] },
+            tipo_carga: { $arrayElemAt: ["$semi.tipo_semirremolque", 0] },
+            capacidad_tn: { $arrayElemAt: ["$semi.especificaciones.capacidad_carga_tn", 0] }
+          }
+        }
+      ],
 
-// B.1 Listar todos los clientes
-db.clientes.find().pretty();
+      // 2. Semirremolques disponibles 
+      semirremolques_libres: [
+        {
+          $lookup: {
+            from: "vehiculos",
+            localField: "semirremolque_id",
+            foreignField: "_id",
+            as: "s"
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            ocupados: { $addToSet: { $arrayElemAt: ["$s.placa", 0] } }
+          }
+        },
+        {
+          $lookup: {
+            from: "vehiculos",
+            pipeline: [
+              { $match: { tipo: "SEMIRREMOLQUE", estado: "DISPONIBLE" } },
+              { $group: { _id: null, placas: { $addToSet: "$placa" } } }
+            ],
+            as: "disp"
+          }
+        },
+        {
+          $project: {
+            _id: 0,
+            placas_libres: {
+              $setDifference: [
+                { $arrayElemAt: ["$disp.placas", 0] },
+                "$ocupados"
+              ]
+            }
+          }
+        }
+      ],
 
-// B.2 Choferes activos
-db.choferes.find({
-  estado: "ACTIVO"
-});
+      // 3. Choferes disponibles
+      choferes_habilitados: [
+        { $limit: 1 },
+        {
+          $lookup: {
+            from: "choferes",
+            pipeline: [
+              {
+            $match: {
+        estado: "ACTIVO",
+ "licencia.fecha_vencimiento": { $gt: new Date() }
+             }   },
+              {
+   $group: {
+               _id: "$licencia.categoria",
+              total: { $sum: 1 },
+              conductores: {                    $push: {
+                nombre: { $concat: ["$nombres", " ", "$apellidos"] },
+                 dni: "$dni"
+                brevete: "$licencia.numero"
+                    }
+                  }
+                }
+              }
+            ],
+            as: "lista"
+          }
+        },
+        { $unwind: "$lista" },
+        { $replaceRoot: { newRoot: "$lista" } }
+      ],
 
-// B.3 Buscar un chofer por DNI
-db.choferes.findOne({
-  dni: "41859632"
-});
-
-// B.4 Licencias próximas a vencer
-db.choferes.find({
-  "licencia.fecha_vencimiento": {
-    $lte: ISODate("2027-01-01")
+      // 4. Clientes activos
+      clientes_activos_region: [
+        { $limit: 1 },
+        {
+          $lookup: {
+            from: "clientes",
+            pipeline: [
+              { $match: { estado: "ACTIVO" } },
+              {
+                $group: {
+                  _id: "$contacto.departamento",
+                  empresas: { $addToSet: "$razon_social" },
+                  rucs: { $addToSet: "$ruc" }
+                }
+              },
+              {
+                $project: {
+                  _id: 0,
+                  departamento: "$_id",
+                  cantidad_clientes: { $size: "$empresas" },
+                  empresas: 1,
+                  rucs: 1
+                }
+              }
+            ],
+            as: "regiones"
+          }
+        },
+        { $unwind: "$regiones" },
+        { $replaceRoot: { newRoot: "$regiones" } }
+      ]
+    }
   }
-});
-
-// B.5 Todos los vehículos
-db.vehiculos.find();
-
-// B.6 Solo tractocamiones
-db.vehiculos.find({
-  tipo: "TRACTOCAMION"
-}).pretty();
-
-// B.7 Solo semirremolques
-db.vehiculos.find({
-  tipo: "SEMIRREMOLQUE"
-}).pretty();
-
-// B.8 Vehículos disponibles
-db.vehiculos.find({
-  estado: "DISPONIBLE"
-}).pretty();
-
+]).pretty();
 // B.9 Acoplamientos registrados
 db.acoplamientos.find().pretty();
