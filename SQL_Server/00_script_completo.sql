@@ -82,7 +82,6 @@ CREATE TABLE dbo.UBIGEO (
     catalogo_oficial VARCHAR(40) NOT NULL CONSTRAINT df_ubigeo_cat DEFAULT 'INEI_PERU',
     CONSTRAINT chk_ubigeo_cod CHECK (LEN(id_ubigeo) = 6 AND id_ubigeo NOT LIKE '%[^0-9]%')
 );
-GO
 
 -- ----------------------------------------------------------------------------
 -- 6. TABLA: ACOPLAMIENTO (Vinculación histórica Tractocamión - Semirremolque)
@@ -97,7 +96,6 @@ CREATE TABLE dbo.ACOPLAMIENTO (
     CONSTRAINT fk_acop_semi FOREIGN KEY (id_semirremolque) REFERENCES dbo.SEMIRREMOLQUE(id_semirremolque),
     CONSTRAINT chk_acop_fechas CHECK (fecha_fin IS NULL OR fecha_fin >= fecha_inicio)
 );
-GO
 
 -- ----------------------------------------------------------------------------
 -- 7. TABLA: FLETE (7 campos propios + 1 PK + 1 FK)

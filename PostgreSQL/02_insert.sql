@@ -1,6 +1,3 @@
--- ====================================================================
--- RILAKKUMA TRANSPORTE - PostgreSQL
--- ====================================================================
 
 -- A.1 UBIGEO: distritos del sur del Perú (Arequipa, Moquegua, Tacna)
 INSERT INTO ubigeo (id_ubigeo, departamento, provincia, distrito) VALUES

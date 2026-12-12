@@ -1,31 +1,5 @@
--- ====================================================================
--- RILAKKUMA TRANSPORTE - Implementación en PostgreSQL
--- Trabajo Final - Base de Datos II
---
--- 01. Creación de la base de datos y de las 9 tablas (DDL)
---
--- Ejecución (psql):   psql -U postgres -f 01_crear_base_y_tablas.sql
--- En pgAdmin: crear la base 'rilakkuma_transporte', abrir el Query Tool
--- sobre ella y ejecutar el contenido desde "1. TABLAS" (sin las dos
--- primeras instrucciones).
---
--- Requiere PostgreSQL 11 o superior.
--- ====================================================================
-
--- DROP DATABASE IF EXISTS rilakkuma_transporte;   -- (opcional) para repetir la prueba desde cero
 
 CREATE DATABASE rilakkuma_transporte;
-\connect rilakkuma_transporte
-
--- ====================================================================
--- 1. TABLAS
--- ====================================================================
--- Particularidades de PostgreSQL usadas en este modelo:
---   * SERIAL: autoincremental (crea una secuencia asociada a la columna).
---   * Restricciones CHECK con expresiones regulares (operador ~).
---   * Índices únicos parciales (WHERE) para reglas sobre registros vigentes.
---   * Funciones PL/pgSQL + trigger para reglas entre tablas.
--- Las tablas se crean en orden de dependencias.
 
 -- 1. UBIGEO (catálogo geográfico)
 CREATE TABLE ubigeo (
@@ -114,15 +88,6 @@ CREATE TABLE acoplamiento (
 CREATE UNIQUE INDEX uq_aco_tracto_vigente ON acoplamiento (id_tractocamion)  WHERE fecha_fin IS NULL;
 CREATE UNIQUE INDEX uq_aco_semi_vigente   ON acoplamiento (id_semirremolque) WHERE fecha_fin IS NULL;
 
--- (OPCIONAL) RN-ACO-06: impedir además que se superpongan los periodos históricos.
--- Requiere la extensión btree_gist. Descomentar si se desea.
--- CREATE EXTENSION IF NOT EXISTS btree_gist;
--- ALTER TABLE acoplamiento
---     ADD CONSTRAINT ex_aco_tracto_periodo  EXCLUDE USING gist
---         (id_tractocamion  WITH =, daterange(fecha_inicio, fecha_fin, '[]') WITH &&),
---     ADD CONSTRAINT ex_aco_semi_periodo    EXCLUDE USING gist
---         (id_semirremolque WITH =, daterange(fecha_inicio, fecha_fin, '[]') WITH &&);
-
 -- 7. FLETE
 CREATE TABLE flete (
     id_flete          SERIAL        PRIMARY KEY,
@@ -196,6 +161,3 @@ CREATE TABLE movimiento_viatico (
     observacion   VARCHAR(150),
     CONSTRAINT chk_mov_tipo CHECK (tipo IN ('ADELANTO', 'PEAJE', 'COMBUSTIBLE', 'OTRO'))
 );
-
--- Verificación: debe listar las 9 tablas
-\dt

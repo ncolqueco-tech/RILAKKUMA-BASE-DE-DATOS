@@ -1,11 +1,3 @@
-// ======================================================================
-// RILAKKUMA TRANSPORTE - Adaptación parcial a MongoDB
-// Colecciones: clientes, choferes, vehiculos, acoplamientos
-// ======================================================================
-
-// ======================================================================
-// 1. CREACIÓN DE COLECCIONES E ÍNDICES (DDL)
-// ======================================================================
 
 // 1.1 Colección CLIENTES con validador $jsonSchema e índice único por RUC
 db.createCollection("clientes", {
@@ -571,44 +563,282 @@ db.acoplamientos.insertMany([
 ]);
 
 // ---- B. CONSULTA DE DATOS ----
+db.acoplamientos.aggregate([
+  { $match: { fecha_fin: null } },
+  {
+    $facet: {
+      tractocamiones_vigentes: [
+        {
+          $lookup: {
+            from: "vehiculos",
+            localField: "tractocamion_id",
+            foreignField: "_id",
+            as: "tracto"
+          }
+        },
+        {
+          $lookup: {
+            from: "vehiculos",
+            localField: "semirremolque_id",
+            foreignField: "_id",
+            as: "semi"
+          }
+        },
+        {
+          $project: {
+            _id: 0,
+            placa_tracto: { $arrayElemAt: ["$tracto.placa", 0] },
+            placa_semi: { $arrayElemAt: ["$semi.placa", 0] },
+            tipo_carga: { $arrayElemAt: ["$semi.tipo_semirremolque", 0] },
+            capacidad_tn: { $arrayElemAt: ["$semi.especificaciones.capacidad_carga_tn", 0] }
+          }
+        }
+      ],
 
-// B.1 Listar todos los clientes
-db.clientes.find().pretty();
+      // 2. Semirremolques disponibles 
+      semirremolques_libres: [
+        {
+          $lookup: {
+            from: "vehiculos",
+            localField: "semirremolque_id",
+            foreignField: "_id",
+            as: "s"
+          }
+        },
+        {
+          $group: {
+            _id: null,
+            ocupados: { $addToSet: { $arrayElemAt: ["$s.placa", 0] } }
+          }
+        },
+        {
+          $lookup: {
+            from: "vehiculos",
+            pipeline: [
+              { $match: { tipo: "SEMIRREMOLQUE", estado: "DISPONIBLE" } },
+              { $group: { _id: null, placas: { $addToSet: "$placa" } } }
+            ],
+            as: "disp"
+          }
+        },
+        {
+          $project: {
+            _id: 0,
+            placas_libres: {
+              $setDifference: [
+                { $arrayElemAt: ["$disp.placas", 0] },
+                "$ocupados"
+              ]
+            }
+          }
+        }
+      ],
 
-// B.2 Choferes activos
-db.choferes.find({
-  estado: "ACTIVO"
-});
+      // 3. Choferes disponibles
+      choferes_habilitados: [
+        { $limit: 1 },
+        {
+          $lookup: {
+            from: "choferes",
+            pipeline: [
+              {
+            $match: {
+        estado: "ACTIVO",
+ "licencia.fecha_vencimiento": { $gt: new Date() }
+             }   },
+              {
+   $group: {
+               _id: "$licencia.categoria",
+              total: { $sum: 1 },
+              conductores: {                    $push: {
+                nombre: { $concat: ["$nombres", " ", "$apellidos"] },
+                 dni: "$dni"
+                brevete: "$licencia.numero"
+                    }
+                  }
+                }
+              }
+            ],
+            as: "lista"
+          }
+        },
+        { $unwind: "$lista" },
+        { $replaceRoot: { newRoot: "$lista" } }
+      ],
 
-// B.3 Buscar un chofer por DNI
-db.choferes.findOne({
-  dni: "41859632"
-});
-
-// B.4 Licencias próximas a vencer
-db.choferes.find({
-  "licencia.fecha_vencimiento": {
-    $lte: ISODate("2027-01-01")
+      // 4. Clientes activos
+      clientes_activos_region: [
+        { $limit: 1 },
+        {
+          $lookup: {
+            from: "clientes",
+            pipeline: [
+              { $match: { estado: "ACTIVO" } },
+              {
+                $group: {
+                  _id: "$contacto.departamento",
+                  empresas: { $addToSet: "$razon_social" },
+                  rucs: { $addToSet: "$ruc" }
+                }
+              },
+              {
+                $project: {
+                  _id: 0,
+                  departamento: "$_id",
+                  cantidad_clientes: { $size: "$empresas" },
+                  empresas: 1,
+                  rucs: 1
+                }
+              }
+            ],
+            as: "regiones"
+          }
+        },
+        { $unwind: "$regiones" },
+        { $replaceRoot: { newRoot: "$regiones" } }
+      ]
+    }
   }
+]).pretty();
+
+
+// C. ACTUALIZACIÓN DE DATOS
+
+// C.1 Actualizar información de contacto de un cliente.
+db.clientes.updateOne(
+  {
+    ruc: "20451289631",
+    estado: "ACTIVO"
+  },
+  {
+    $set: {
+      "contacto.telefono": "958721640",
+      "contacto.correo": "logistica@distsurperu.pe",
+      "contacto.direccion": "Parque Industrial Rio Seco Mz C Lt 15"
+    },
+    $currentDate: {
+      fecha_actualizacion: true
+    }
+  }
+);
+
+
+// C.2 Actualizar varios choferes que requieren revisión documental.
+db.choferes.updateMany(
+  {
+    estado: "ACTIVO",
+    "licencia.fecha_vencimiento": {
+      $lt: ISODate("2028-01-01")
+    }
+  },
+  {
+    $set: {
+      revision_documentaria: "PENDIENTE",
+      observacion: "Programar revisión de vigencia de licencia"
+    }
+  }
+);
+
+
+// C.3 Incrementar el kilometraje de un tractocamión.
+db.vehiculos.updateOne(
+  {
+    placa: "V8K-912",
+    tipo: "TRACTOCAMION",
+    estado: "DISPONIBLE",
+    "caracteristicas.kilometraje_km": {
+      $lt: 200000
+    }
+  },
+  {
+    $inc: {
+      "caracteristicas.kilometraje_km": 1250.5
+    },
+    $set: {
+      ultima_actualizacion: "REGISTRO DE RECORRIDO"
+    }
+  }
+);
+
+
+// C.4 Actualizar la información de un acoplamiento 
+const acoplamientoVerificar = db.acoplamientos.findOne({
+  tractocamion_id: tracto1._id,
+  semirremolque_id: semi1._id,
+  fecha_fin: null
 });
 
-// B.5 Todos los vehículos
-db.vehiculos.find();
+if (acoplamientoVerificar) {
+  db.acoplamientos.updateOne(
+    {
+      _id: acoplamientoVerificar._id,
+      fecha_fin: null
+    },
+    {
+      $set: {
+        observacion: "Acoplamiento verificado para operaciones de transporte"
+      },
+      $currentDate: {
+        fecha_verificacion: true
+      }
+    }
+  );
+}
 
-// B.6 Solo tractocamiones
-db.vehiculos.find({
-  tipo: "TRACTOCAMION"
-}).pretty();
+// D. ELIMINACIÓN DE DATOS
 
-// B.7 Solo semirremolques
-db.vehiculos.find({
-  tipo: "SEMIRREMOLQUE"
-}).pretty();
+// D.1 Eliminar clientes inactivos registrados antes del año 2024.
+db.clientes.deleteMany(
+  {
+    estado: "INACTIVO",
+    fecha_registro: {
+      $lt: ISODate("2024-01-01")
+    }
+  }
+);
 
-// B.8 Vehículos disponibles
-db.vehiculos.find({
-  estado: "DISPONIBLE"
-}).pretty();
 
-// B.9 Acoplamientos registrados
-db.acoplamientos.find().pretty();
+// D.2 Eliminar un registro de chofer suspendido.
+db.choferes.deleteOne(
+  {
+    dni: "40771234",
+    estado: "SUSPENDIDO"
+  }
+);
+
+
+// D.3 Eliminar un semirremolque dado de baja.
+const semiBaja = db.vehiculos.findOne({
+  placa: "B8P-965",
+  tipo: "SEMIRREMOLQUE",
+  estado: "BAJA"
+});
+
+if (semiBaja) {
+  const acoplamientoActivo = db.acoplamientos.findOne({
+    semirremolque_id: semiBaja._id,
+    fecha_fin: null
+  });
+
+  if (!acoplamientoActivo) {
+    db.vehiculos.deleteOne({
+      _id: semiBaja._id,
+      estado: "BAJA"
+    });
+  } else {
+    print("No se puede eliminar: el semirremolque tiene un acoplamiento vigente.");
+  }
+}
+
+
+// D.4 Eliminar acoplamientos históricos finalizados
+db.acoplamientos.deleteMany(
+  {
+    fecha_fin: {
+      $type: "date",
+      $lt: ISODate("2025-01-01")
+    }
+  }
+);
+
+

@@ -1,21 +1,4 @@
--- ====================================================================
--- RILAKKUMA TRANSPORTE - Implementación en PostgreSQL
--- ====================================================================
 
--- DROP DATABASE IF EXISTS rilakkuma_transporte;   -- (opcional) para repetir la prueba desde cero
-
-CREATE DATABASE rilakkuma_transporte;
-\connect rilakkuma_transporte
-
--- ====================================================================
--- 1. TABLAS
--- ====================================================================
--- Particularidades de PostgreSQL usadas en este modelo:
---   * SERIAL: autoincremental (crea una secuencia asociada a la columna).
---   * Restricciones CHECK con expresiones regulares (operador ~).
---   * Índices únicos parciales (WHERE) para reglas sobre registros vigentes.
---   * Funciones PL/pgSQL + trigger para reglas entre tablas.
--- Las tablas se crean en orden de dependencias.
 
 -- 1. UBIGEO (catálogo geográfico)
 CREATE TABLE ubigeo (
@@ -104,15 +87,6 @@ CREATE TABLE acoplamiento (
 CREATE UNIQUE INDEX uq_aco_tracto_vigente ON acoplamiento (id_tractocamion)  WHERE fecha_fin IS NULL;
 CREATE UNIQUE INDEX uq_aco_semi_vigente   ON acoplamiento (id_semirremolque) WHERE fecha_fin IS NULL;
 
--- (OPCIONAL) RN-ACO-06: impedir además que se superpongan los periodos históricos.
--- Requiere la extensión btree_gist. Descomentar si se desea.
--- CREATE EXTENSION IF NOT EXISTS btree_gist;
--- ALTER TABLE acoplamiento
---     ADD CONSTRAINT ex_aco_tracto_periodo  EXCLUDE USING gist
---         (id_tractocamion  WITH =, daterange(fecha_inicio, fecha_fin, '[]') WITH &&),
---     ADD CONSTRAINT ex_aco_semi_periodo    EXCLUDE USING gist
---         (id_semirremolque WITH =, daterange(fecha_inicio, fecha_fin, '[]') WITH &&);
-
 -- 7. FLETE
 CREATE TABLE flete (
     id_flete          SERIAL        PRIMARY KEY,
@@ -135,6 +109,7 @@ CREATE TABLE guia_transportista (
     id_chofer         INTEGER      NOT NULL REFERENCES chofer (id_chofer),
     id_acoplamiento   INTEGER      NOT NULL REFERENCES acoplamiento (id_acoplamiento),
     serie             CHAR(4)      NOT NULL,
+    ---SERIE DE LA GUIA DE REMISIÓN DEL TRANSPORTISTA 
     numero            INTEGER      NOT NULL CHECK (numero > 0),
     fecha_emision     DATE         NOT NULL,
     id_ubigeo_partida CHAR(6)      NOT NULL REFERENCES ubigeo (id_ubigeo),
@@ -187,17 +162,9 @@ CREATE TABLE movimiento_viatico (
     CONSTRAINT chk_mov_tipo CHECK (tipo IN ('ADELANTO', 'PEAJE', 'COMBUSTIBLE', 'OTRO'))
 );
 
--- Verificación: debe listar las 9 tablas
-\dt
-
 
 -- ====================================================================
--- RILAKKUMA TRANSPORTE - PostgreSQL
 -- 02. DML - A. Inserción de datos (9 sentencias INSERT con múltiples campos)
---
--- Requiere haber ejecutado antes 01_crear_base_y_tablas.sql.
--- Los datos de clientes, choferes y vehículos son los mismos de MongoDB;
--- fletes, guías y viáticos son datos de ejemplo para poder probar las consultas.
 -- ====================================================================
 
 -- A.1 UBIGEO: distritos del sur del Perú (Arequipa, Moquegua, Tacna)
@@ -288,107 +255,41 @@ INSERT INTO movimiento_viatico (id_flete, tipo, monto, fecha, lugar, comprobante
     ((SELECT id_flete FROM guia_transportista WHERE serie = 'T001' AND numero = 4), 'ADELANTO',    500.00, '2026-11-25', 'Tacna',     NULL,         'Adelanto menor por ruta corta');
 
 -- ====================================================================
--- RILAKKUMA TRANSPORTE - PostgreSQL
 -- 03. DML - B. Consulta de datos (SELECT con COUNT, SUM, AVG, JOIN y GROUP BY)
 -- ====================================================================
-
--- Consulta 1: Ranking de ingresos y rentabilidad por cliente
+-- Consulta 1: Cantidad de fletes por cliente
 SELECT
-    c.ruc,
     c.razon_social,
-    COUNT(f.id_flete)                          AS total_fletes,
-    SUM(f.monto_flete)                         AS ingresos_totales_soles,
-    ROUND(AVG(f.peso_tn), 2)                   AS peso_promedio_tn,
-    SUM(f.distancia_km)                        AS distancia_acumulada_km,
-    ROUND(SUM(f.monto_flete) / SUM(f.distancia_km), 2) AS ingreso_por_km
+    COUNT(f.id_flete) AS total_fletes
 FROM cliente c
 JOIN flete f ON c.id_cliente = f.id_cliente
-WHERE f.estado <> 'ANULADO'
-GROUP BY c.ruc, c.razon_social
-HAVING SUM(f.monto_flete) >= 2000
-ORDER BY ingresos_totales_soles DESC;
+GROUP BY c.razon_social;
 
--- Consulta 2: Liquidación de viáticos y saldo pendiente por flete
+-- Consulta 2: Total de viáticos por flete
 SELECT
     f.id_flete,
-    c.razon_social                                                          AS cliente,
-    f.estado                                                                AS estado_flete,
-    TO_CHAR(f.fecha_salida, 'DD/MM/YYYY')                                   AS fecha_salida,
-    f.monto_flete,
-    COALESCE(SUM(mv.monto) FILTER (WHERE mv.tipo = 'ADELANTO'), 0)          AS total_adelantos,
-    COALESCE(SUM(mv.monto) FILTER (WHERE mv.tipo <> 'ADELANTO'), 0)         AS total_gastos_efectivos,
-    COALESCE(SUM(mv.monto) FILTER (WHERE mv.tipo = 'ADELANTO'), 0)
-      - COALESCE(SUM(mv.monto) FILTER (WHERE mv.tipo <> 'ADELANTO'), 0)     AS saldo_pendiente_chofer
+    SUM(mv.monto) AS total_viaticos
 FROM flete f
-JOIN cliente c ON f.id_cliente = c.id_cliente
-LEFT JOIN movimiento_viatico mv ON f.id_flete = mv.id_flete
-GROUP BY f.id_flete, c.razon_social, f.estado, f.fecha_salida, f.monto_flete
-ORDER BY f.id_flete;
-
--- Consulta 3: Desempeño, licencia e historial de rutas por chofer
+JOIN movimiento_viatico mv ON f.id_flete = mv.id_flete
+GROUP BY f.id_flete;
+-- Consulta 3: Cantidad de guías por chofer
 SELECT
-    ch.dni,
-    ch.nombres || ' ' || ch.apellidos                  AS conductor,
-    ch.categoria_licencia,
-    (ch.fecha_venc_licencia - CURRENT_DATE)            AS dias_vigencia_licencia,
-    COUNT(g.id_guia)                                   AS guias_emitidas,
-    COALESCE(SUM(f.distancia_km), 0)                   AS km_recorridos,
-    COALESCE(
-        STRING_AGG(g.serie || '-' || g.numero || ' (' || ul.distrito || ')', ', ' ORDER BY g.fecha_emision),
-        'SIN GUIAS REGISTRADAS'
-    )                                                  AS historial_guias_destinos
+    ch.nombres,
+    COUNT(g.id_guia) AS total_guias
 FROM chofer ch
-LEFT JOIN guia_transportista g ON ch.id_chofer = g.id_chofer AND g.estado = 'EMITIDA'
-LEFT JOIN flete f              ON g.id_flete = f.id_flete
-LEFT JOIN ubigeo ul            ON g.id_ubigeo_llegada = ul.id_ubigeo
-GROUP BY ch.dni, ch.nombres, ch.apellidos, ch.categoria_licencia, ch.fecha_venc_licencia
-ORDER BY guias_emitidas DESC, km_recorridos DESC;
+JOIN guia_transportista g ON ch.id_chofer = g.id_chofer
+GROUP BY ch.nombres;
 
--- Consulta 4: Resumen de fletes e ingresos por estado (con porcentaje)
+-- Consulta 4: Peso promedio transportado por cliente
 SELECT
-    f.estado                                   AS estado_flete,
-    COUNT(f.id_flete)                          AS cantidad_fletes,
-    SUM(f.monto_flete)                         AS monto_total_soles,
-    ROUND(AVG(f.monto_flete), 2)               AS monto_promedio_soles,
-    MIN(f.peso_tn)                             AS peso_minimo_tn,
-    MAX(f.peso_tn)                             AS peso_maximo_tn,
-    ROUND(SUM(f.monto_flete) * 100 / SUM(SUM(f.monto_flete)) OVER (), 2) AS porcentaje_ingresos
-FROM flete f
-GROUP BY f.estado
-ORDER BY monto_total_soles DESC
-LIMIT 5;
+    c.razon_social,
+    ROUND(AVG(f.peso_tn), 2) AS peso_promedio
+FROM cliente c
+JOIN flete f ON c.id_cliente = f.id_cliente
+GROUP BY c.razon_social;
 
--- Consulta 5: Análisis de rutas origen - destino (doble JOIN a UBIGEO)
-SELECT
-    up.distrito || ' (' || up.departamento || ')'  AS origen,
-    ul.distrito || ' (' || ul.departamento || ')'  AS destino,
-    COUNT(g.id_guia)                               AS viajes,
-    SUM(f.peso_tn)                                 AS carga_total_tn,
-    SUM(f.monto_flete)                             AS facturacion_soles
-FROM guia_transportista g
-JOIN flete f   ON g.id_flete = f.id_flete
-JOIN ubigeo up ON g.id_ubigeo_partida = up.id_ubigeo
-JOIN ubigeo ul ON g.id_ubigeo_llegada = ul.id_ubigeo
-WHERE g.estado = 'EMITIDA'
-GROUP BY up.distrito, up.departamento, ul.distrito, ul.departamento
-ORDER BY facturacion_soles DESC;
-
--- Consulta 6: Conjuntos vehiculares vigentes (tractocamión + semirremolque)
-SELECT
-    t.placa      AS placa_tractocamion,
-    t.marca || ' ' || t.modelo AS tractocamion,
-    s.placa      AS placa_semirremolque,
-    s.tipo       AS tipo_semirremolque,
-    s.propiedad,
-    a.fecha_inicio
-FROM acoplamiento a
-JOIN tractocamion  t ON a.id_tractocamion  = t.id_tractocamion
-JOIN semirremolque s ON a.id_semirremolque = s.id_semirremolque
-WHERE a.fecha_fin IS NULL
-ORDER BY t.placa;
 
 -- ====================================================================
--- RILAKKUMA TRANSPORTE - PostgreSQL
 -- 04. DML - C. Actualización de datos (UPDATE con múltiples campos y condicionales)
 -- ====================================================================
 
@@ -432,9 +333,7 @@ SELECT placa, estado, caracteristicas FROM tractocamion WHERE placa = 'V8K-912';
 SELECT id_flete, estado, fecha_llegada, monto_flete FROM flete WHERE descripcion_carga = 'Fertilizantes granulados';
 
 -- ====================================================================
--- RILAKKUMA TRANSPORTE - PostgreSQL
 -- 05. DML - D. Eliminación de datos (DELETE con múltiples campos y condicionales)
--- Cada DELETE protege el historial: solo borra registros sin dependencias.
 -- ====================================================================
 
 -- D.1 Eliminar viáticos de tipo ADELANTO menores a 700 soles de la guía T001-4
@@ -462,8 +361,3 @@ WHERE f.estado = 'PROGRAMADO'
   AND NOT EXISTS (SELECT 1 FROM guia_transportista g  WHERE g.id_flete = f.id_flete)
   AND NOT EXISTS (SELECT 1 FROM movimiento_viatico mv WHERE mv.id_flete = f.id_flete);
 
--- Verificación
-SELECT 'movimiento_viatico' AS tabla, COUNT(*) AS registros FROM movimiento_viatico
-UNION ALL SELECT 'semirremolque', COUNT(*) FROM semirremolque
-UNION ALL SELECT 'cliente',       COUNT(*) FROM cliente
-UNION ALL SELECT 'flete',         COUNT(*) FROM flete;
